@@ -386,6 +386,30 @@ def flexibility_commercialization(
         )
 
         # --------------------------------------------------------
+        # 8a) FCR power headroom — hard
+        # --------------------------------------------------------
+        # Spot position +/- full reserve capacity must fit in the power band and
+        # the grid limit, so the bid is deliverable at any activation.
+        m.T_FCR_STEPS = pyo.Set(initialize=sorted(t_to_fcr_slot.keys()))
+        grid_lim = float(depot.grid_connection_limit)
+
+        def _spot(mdl, t):
+            return pyo.quicksum(mdl.p_market[mk, t] for mk in mdl.MARKETS)
+
+        m.fcr_headroom_up = pyo.Constraint(
+            m.T_FCR_STEPS,
+            rule=lambda mdl, t: (
+                _spot(mdl, t) + mdl.x_fcr[t_to_fcr_slot[t]] <= min(float(P_upper_arr[t]), grid_lim)
+            ),
+        )
+        m.fcr_headroom_dn = pyo.Constraint(
+            m.T_FCR_STEPS,
+            rule=lambda mdl, t: (
+                _spot(mdl, t) - mdl.x_fcr[t_to_fcr_slot[t]] >= max(float(P_lower_arr[t]), -grid_lim)
+            ),
+        )
+
+        # --------------------------------------------------------
         # 8b) FCR energy reserve — soft SoC headroom for droop
         # --------------------------------------------------------
         # Steps covered by an FCR slot need SoC headroom so unforeseen droop
@@ -508,11 +532,21 @@ def flexibility_commercialization(
             m.T, rule=lambda mdl, t: total_import(mdl, t) <= mdl.P_ch_max_t[t] * (1.0 - mdl.u_state[t])
         )
 
+        # Physical flow direction. In FCR steps activation can reverse the spot
+        # direction (small import + upward activation = export), so it gets its
+        # own binary there; elsewhere it is u_state.
+        fcr_steps = t_to_fcr_slot if use_fcr else {}
+        if fcr_steps:
+            m.v_state = pyo.Var(m.T_FCR_STEPS, within=pyo.Binary)
+        m.phys_state = pyo.Expression(
+            m.T, rule=lambda mdl, t: mdl.v_state[t] if t in fcr_steps else mdl.u_state[t]
+        )
+
         m.p_dis_mode_limit = pyo.Constraint(
-            m.T, rule=lambda mdl, t: mdl.p_dis[t] <= mdl.P_dis_max_t[t] * mdl.u_state[t]
+            m.T, rule=lambda mdl, t: mdl.p_dis[t] <= mdl.P_dis_max_t[t] * mdl.phys_state[t]
         )
         m.p_ch_mode_limit = pyo.Constraint(
-            m.T, rule=lambda mdl, t: mdl.p_ch[t] <= mdl.P_ch_max_t[t] * (1.0 - mdl.u_state[t])
+            m.T, rule=lambda mdl, t: mdl.p_ch[t] <= mdl.P_ch_max_t[t] * (1.0 - mdl.phys_state[t])
         )
 
     # ============================================================

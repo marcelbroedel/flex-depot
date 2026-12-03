@@ -289,6 +289,98 @@ def test_fcr_activation_cashflow_in_metrics():
     assert kpis["fcr_activation_cf_eur"] == pytest.approx(+10.0, abs=1e-9)  # 40 - 30
 
 
+def _make_directional_fcr_model(
+    droop_vals: list[float],
+    *,
+    da_prices: list[float],
+    p_band_kw: float,
+    committed_da: dict[int, float] | None = None,
+    grid_limit_kw: float = 5000.0,
+    grid_fee_enabled: bool = False,
+) -> pyo.ConcreteModel:
+    """Directional FCR model, one committed 1 MW slot over all steps; `committed_da` pins DA {step: kW}."""
+    tz = "Europe/Berlin"
+    slot_start = pd.Timestamp("2026-01-01 00:00", tz=tz)
+    n = len(droop_vals)
+    idx = pd.date_range(slot_start, periods=n, freq="h", tz=tz)
+    state_idx = pd.date_range(slot_start, periods=n + 1, freq="h", tz=tz)
+
+    committed_da = committed_da or {}
+    mask = pd.Series(True, index=idx)
+    committed = pd.Series(0.0, index=idx)
+    for t, val in committed_da.items():
+        mask.iloc[t] = False
+        committed.iloc[t] = val
+
+    bounds = pd.DataFrame(
+        {
+            "Power_lower_kW": -p_band_kw,
+            "Power_upper_kW": p_band_kw,
+            "Capacity_lower_kWh": 0.0,
+            "Capacity_upper_kWh": 10000.0,
+        },
+        index=state_idx,
+    )
+    depot = Depot(eta_grid2depot=1.0, eta_depot2grid=1.0, grid_connection_limit=grid_limit_kw)
+    m = flexibility_commercialization(
+        depot=depot,
+        prices_by_market={"DA": pd.Series(da_prices, index=idx)},
+        timestep_hours=1.0,
+        virtual_arbitrage=False,
+        cycling_cost_eur_per_kwh=0.0,
+        market_activity_mask={"DA": mask},
+        committed_positions={"DA": committed},
+        flexibility_bounds=bounds,
+        fcr_prices=pd.Series([100.0], index=[slot_start]),
+        fcr_frequency_data=pd.DataFrame({FCR_DROOP_COL: droop_vals}, index=idx),
+        fcr_bid_block_kw=1000.0,
+        grid_fee_enabled=grid_fee_enabled,
+        grid_fee_energy_eur_per_kwh=0.1 if grid_fee_enabled else 0.0,
+    )
+    m.fcr_gate_open[0].set_value(0)
+    m.x_fcr_committed[0].set_value(1000.0)
+    m.E0.set_value(5000.0)
+    return m
+
+
+@pytest.mark.parametrize("grid_fee_enabled", [False, True])
+def test_fcr_activation_may_reverse_committed_spot_direction(grid_fee_enabled):
+    """200 kW committed import + 500 kW upward activation = 300 kW physical export, no billable import."""
+    m = _make_directional_fcr_model(
+        [0.5, 0.0, 0.0, 0.0],
+        da_prices=[0.05] * 4,
+        p_band_kw=2000.0,
+        committed_da={0: 200.0},
+        grid_fee_enabled=grid_fee_enabled,
+    )
+    solve_model(m, solver_name="highs")
+
+    assert pyo.value(m.p_net[0]) == pytest.approx(-300.0, abs=1e-6)
+    assert pyo.value(m.p_dis[0]) == pytest.approx(300.0, abs=1e-6)
+    assert pyo.value(m.p_ch[0]) == pytest.approx(0.0, abs=1e-6)
+    if grid_fee_enabled:
+        assert pyo.value(m.p_grid_imp[0]) == pytest.approx(0.0, abs=1e-6)
+
+
+@pytest.mark.parametrize(
+    ("p_band_kw", "grid_limit_kw", "spot_kw"),
+    [(1500.0, 5000.0, 500.0), (3000.0, 1200.0, 200.0)],
+    ids=["power_band", "grid_limit"],
+)
+def test_fcr_power_headroom_limits_spot_schedule(p_band_kw, grid_limit_kw, spot_kw):
+    """With 1 MW FCR, the spot schedule keeps 1 MW free in both directions within the tighter limit."""
+    m = _make_directional_fcr_model(
+        [0.0, 0.0, 0.0, 0.0],
+        da_prices=[-1.0, 1.0, -1.0, 1.0],
+        p_band_kw=p_band_kw,
+        grid_limit_kw=grid_limit_kw,
+    )
+    solve_model(m, solver_name="highs")
+
+    spot = [pyo.value(m.p_market["DA", t]) for t in m.T]
+    assert spot == pytest.approx([spot_kw, -spot_kw, spot_kw, -spot_kw], abs=1e-6)
+
+
 if __name__ == "__main__":
     test_droop_sign_and_deadband()
     test_droop_clipped_to_unit_interval()

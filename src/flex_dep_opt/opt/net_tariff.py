@@ -49,9 +49,9 @@ def add_grid_fee_terms(
     # is pinned exactly to zero in export mode, so no artificial simultaneous import/export arises.
     m.p_grid_imp = pyo.Var(m.T, within=pyo.NonNegativeReals)
     m.grid_imp_ge_net = pyo.Constraint(m.T, rule=lambda mdl, t: mdl.p_grid_imp[t] >= mdl.p_net[t])
-    if hasattr(m, "u_state"):
+    if hasattr(m, "phys_state"):
         m.grid_imp_mode_limit = pyo.Constraint(
-            m.T, rule=lambda mdl, t: mdl.p_grid_imp[t] <= mdl.P_ch_max_t[t] * (1.0 - mdl.u_state[t])
+            m.T, rule=lambda mdl, t: mdl.p_grid_imp[t] <= mdl.P_ch_max_t[t] * (1.0 - mdl.phys_state[t])
         )
 
     # Running annual peak import: at least every import step and at least the peak already reached

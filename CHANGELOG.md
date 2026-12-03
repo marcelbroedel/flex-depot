@@ -10,9 +10,19 @@ Each released version is archived on Zenodo (concept DOI
 
 ## [Unreleased]
 
+### Changed
+
+- FCR: hard power headroom. In every FCR-covered step the spot position plus or
+  minus the full reserve capacity must stay within the power band and the
+  grid-connection limit.
+- FCR: in FCR-covered steps the physical flow direction (charge/discharge and
+  billable grid import) has its own binary, so activation may reverse the
+  direction of the spot position.
+
 ## [2.2.0] - 2026-11-06
 
 ### Added
+
 - Grid fee (Netzentgelte) component: energy- and peak-power-based network
   tariffs integrated into the market/cost layer (`market/grid_fees.py`).
 - Peak shaving as an explicit, editable operating mode; when disabled, the
@@ -21,6 +31,7 @@ Each released version is archived on Zenodo (concept DOI
   scenario comparison plot, and `aggregate_results`.
 
 ### Changed
+
 - Reference peak power corrected to 1400 kW in the illustrative example.
 - Example flexibility bands and generator helper script updated to track the
   upstream fix in the flex-depot virtual-battery repository.
@@ -28,6 +39,7 @@ Each released version is archived on Zenodo (concept DOI
   flexibility-band changes above.
 
 ### Fixed
+
 - Imbalance (IMB) sign bug in postprocessing.
 - Missing FCR cycling-cost term in postprocessing.
 
@@ -36,6 +48,7 @@ Each released version is archived on Zenodo (concept DOI
 Reproducibility & Python API release.
 
 ### Added
+
 - Public Python API namespace with a stable surface
   (`simulate`, `evaluate`, `load_inputs`, `run_batch`, `Settings`,
   `SimulationResult`, `SimulationError`, `Evaluation`) and explicit `__all__`.
@@ -52,41 +65,49 @@ Reproducibility & Python API release.
   handling.
 
 ### Changed
+
 - Minimum supported Python raised to 3.11 (resolves `tomllib` issues on 3.10).
 - Modularized logger, evaluation, simulation results, and input handling into
   dedicated modules; renamed `run_mpc` to `simulate` for clarity.
 - Switched runtime diagnostics from `print` to the `logging` framework.
-- FCR model refined: hard power constraint added, symmetric capacity
-  calculation and charge/discharge exclusivity fixed.
+- ~~FCR model refined: hard power constraint added, symmetric capacity
+  calculation and charge/discharge exclusivity fixed.~~ Reverted before
+  release, see [Unreleased].
 
 ### Fixed
+
 - Several CI and interpreter-selection bugs affecting the quickstart and
   example scenarios.
 
 ## [2.0.1] - 2026-07-29
 
 ### Changed
+
 - Zenodo DOI and citation metadata updates; quickstart grid-limit adjustment.
 
 ### Added
+
 - `CONTRIBUTING.md`.
 - Additional tests: arbitrage, efficiency, and flex-band feasibility.
 
 ## [2.0.0] - 2026-07-24
 
 ### Added
+
 - FCR activation cashflow objective term (`obj_fcr_activation_cashflow`),
   settling FCR droop energy.
 - Zenodo DOI, project logo, and architecture/workflow diagrams.
 - IO-layer separation for FCR inputs and other market data.
 
 ### Changed
+
 - Virtual arbitrage disabled by default.
 - Architecture and postprocessing (`aggregate_results`) reworked.
 
 ## [1.0.0] - 2026-02-18
 
 ### Added
+
 - Initial public release: rolling-horizon MPC optimization framework for
   energy-flexibility commercialization in logistics depots with electric trucks.
 
