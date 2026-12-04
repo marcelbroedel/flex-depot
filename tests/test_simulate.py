@@ -151,3 +151,19 @@ def test_fcr_activation_is_masked_beyond_the_frequency_horizon(settings, monkeyp
         beyond = freq.index > freq.index[0] + pd.Timedelta(minutes=30)
         assert beyond.any()
         assert (freq.loc[beyond, [FCR_DROOP_COL, FCR_DROOP_ABS_COL]] == 0.0).all().all()
+
+
+def test_feasibility_diagnostics_are_reported(settings):
+    kpis = evaluate(simulate(settings, load_inputs(settings), progress=False)).kpis
+
+    for key in (
+        "imb_steps",
+        "imb_import_kwh",
+        "imb_export_kwh",
+        "imb_max_kw",
+        "e_slack_steps",
+        "e_slack_max_kwh",
+    ):
+        assert key in kpis
+    assert kpis["e_slack_steps"] == 0
+    assert kpis["imb_steps"] <= kpis["pass2_steps"]

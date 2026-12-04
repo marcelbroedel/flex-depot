@@ -10,6 +10,13 @@ Each released version is archived on Zenodo (concept DOI
 
 ## [Unreleased]
 
+### Added
+
+- Energy-band slack in the dispatch output (`e_slack_up_kwh`,
+  `e_slack_dn_kwh`) and KPIs that separate imbalance procurement (`imb_steps`,
+  `imb_import_kwh`, `imb_export_kwh`, `imb_max_kw`) from energy-band violations
+  (`e_slack_steps`, `e_slack_max_kwh`).
+
 ### Changed
 
 - FCR: hard power headroom. In every FCR-covered step the spot position plus or

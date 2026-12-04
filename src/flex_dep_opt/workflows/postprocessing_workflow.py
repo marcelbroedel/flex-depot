@@ -209,6 +209,24 @@ def evaluate(result: SimulationResult) -> Evaluation:
     kpis["pass2_steps"] = pass2_steps
     kpis["pass2_fraction_pct"] = round(pass2_steps / len(dispatch) * 100, 4) if len(dispatch) > 0 else 0.0
 
+    # Feasibility diagnostics: imbalance procurement and energy-band slack, kept apart.
+    tol = 1e-3
+
+    def _col(name: str) -> pd.Series:
+        if name in dispatch.columns:
+            return dispatch[name].astype(float).fillna(0.0)
+        return pd.Series(0.0, index=dispatch.index)
+
+    imb_pos, imb_neg = _col("p_imb_pos_kw"), _col("p_imb_neg_kw")
+    imb_power = imb_pos + imb_neg
+    slack = _col("e_slack_up_kwh") + _col("e_slack_dn_kwh")
+    kpis["imb_steps"] = int((imb_power > tol).sum())
+    kpis["imb_import_kwh"] = float(imb_pos.sum() * dt)
+    kpis["imb_export_kwh"] = float(imb_neg.sum() * dt)
+    kpis["imb_max_kw"] = float(imb_power.max()) if len(dispatch) else 0.0
+    kpis["e_slack_steps"] = int((slack > tol).sum())
+    kpis["e_slack_max_kwh"] = float(slack.max()) if len(dispatch) else 0.0
+
     # -------------------------------------------------------------------------
     # Price foresight: MPC decisions used forecast prices where configured (an
     # external forecast CSV and/or a synthetic AR(1) forecast error); cashflows

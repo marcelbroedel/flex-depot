@@ -298,6 +298,11 @@ def extract_dispatch(model: pyo.ConcreteModel, time_index: pd.DatetimeIndex) -> 
         df["p_imb_pos_kw"] = [pyo.value(model.p_imb_pos[t]) for t in model.T]
         df["p_imb_neg_kw"] = [pyo.value(model.p_imb_neg[t]) for t in model.T]
 
+    # Energy-band slack (PASS2 only), on the state reached at the end of each interval.
+    if hasattr(model, "e_slack_up"):
+        df["e_slack_up_kwh"] = [float(pyo.value(model.e_slack_up[t + 1])) for t in T_list]
+        df["e_slack_dn_kwh"] = [float(pyo.value(model.e_slack_dn[t + 1])) for t in T_list]
+
     # -------------------------
     # Grid-fee import (optional): billable import power per step.
     # -------------------------
