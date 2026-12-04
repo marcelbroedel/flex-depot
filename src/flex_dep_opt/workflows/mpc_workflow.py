@@ -13,7 +13,7 @@ from flex_dep_opt.domain.depot import Depot
 from flex_dep_opt.errors import SimulationError
 from flex_dep_opt.io.flexibility import align_and_validate_flexibility_bounds
 from flex_dep_opt.io.inputs import SimulationInputs, load_inputs, simulation_window
-from flex_dep_opt.io.prices import FCR_DROOP_COL, build_fees_from_settings
+from flex_dep_opt.io.prices import FCR_DROOP_ABS_COL, FCR_DROOP_COL, build_fees_from_settings
 from flex_dep_opt.io.results import SimulationResult, make_run_dir, write_latest_run_pointer
 from flex_dep_opt.io.time import LOCAL_TIMEZONE
 from flex_dep_opt.market.fcr import fcr_gate_closure_timestamp
@@ -427,10 +427,12 @@ def simulate(settings: Settings, inputs: SimulationInputs, progress: bool = True
                 # only the near term is treated as known. Beyond the frequency
                 # horizon the droop signal is reset to 0.0 so the optimizer plans
                 # for no FCR activation there. The current step (at current_time)
-                # always keeps its real value.
+                # always keeps its real value. Signed and absolute (hidden
+                # cycling) activation are masked alike.
                 fcr_freq_horizon_end = current_time + pd.Timedelta(minutes=fcr_frequency_horizon_minutes)
                 beyond_horizon = window_freq_data.index > fcr_freq_horizon_end
-                window_freq_data.loc[beyond_horizon, FCR_DROOP_COL] = 0.0
+                masked_cols = [c for c in (FCR_DROOP_COL, FCR_DROOP_ABS_COL) if c in window_freq_data.columns]
+                window_freq_data.loc[beyond_horizon, masked_cols] = 0.0
             else:
                 window_freq_data = None
 

@@ -8,6 +8,7 @@ import pytest
 from flex_dep_opt.config.settings import Settings
 from flex_dep_opt.errors import SimulationError
 from flex_dep_opt.io.inputs import load_inputs
+from flex_dep_opt.io.prices import FCR_DROOP_ABS_COL, FCR_DROOP_COL
 from flex_dep_opt.io.results import SimulationResult
 from flex_dep_opt.workflows import mpc_workflow
 from flex_dep_opt.workflows.mpc_workflow import run_mpc, simulate
@@ -130,3 +131,23 @@ def test_progress_bar_can_be_switched_off(settings, capsys):
     simulate(settings, load_inputs(settings), progress=False)
 
     assert "MPC" not in capsys.readouterr().err
+
+
+def test_fcr_activation_is_masked_beyond_the_frequency_horizon(settings, monkeypatch):
+    settings.optimization.mpc.fcr_frequency_horizon_minutes = 30
+    windows = []
+    build = mpc_workflow.flexibility_commercialization
+
+    def record_freq(*args, **kwargs):
+        windows.append(kwargs["fcr_frequency_data"].copy())
+        return build(*args, **kwargs)
+
+    monkeypatch.setattr(mpc_workflow, "flexibility_commercialization", record_freq)
+
+    simulate(settings, load_inputs(settings), progress=False)
+
+    assert windows
+    for freq in windows:
+        beyond = freq.index > freq.index[0] + pd.Timedelta(minutes=30)
+        assert beyond.any()
+        assert (freq.loc[beyond, [FCR_DROOP_COL, FCR_DROOP_ABS_COL]] == 0.0).all().all()
